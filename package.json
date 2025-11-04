@@ -1,0 +1,20 @@
+{
+  "name": "virtual-wardrobe-app-main",
+  "version": "1.0.0",
+  "description": "A polished MERN app to manage your wardrobe, track wears/laundry, and get AI-powered outfit suggestions based on your weather, events, and optional occasion prompt.",
+  "homepage": "https://github.com/NoorSS01/virtual-wardrobe-app#readme",
+  "bugs": {
+    "url": "https://github.com/NoorSS01/virtual-wardrobe-app/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/NoorSS01/virtual-wardrobe-app.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  }
+}
