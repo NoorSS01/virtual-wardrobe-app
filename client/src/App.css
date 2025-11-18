@@ -222,6 +222,7 @@ h1, h2, h3, h4, h5, h6 {
   margin-right: 12px;
   border: 2px solid rgba(123, 104, 238, 0.5);
   object-fit: cover;
+  flex-shrink: 0;
 }
 
 .user-avatar-placeholder {
@@ -237,6 +238,10 @@ h1, h2, h3, h4, h5, h6 {
   font-size: 18px;
   font-weight: 700;
   color: white;
+}
+
+.user-avatar-placeholder.hidden {
+  display: none;
 }
 
 .user-name {

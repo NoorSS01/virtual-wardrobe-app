@@ -11,15 +11,20 @@ const root = ReactDOM.createRoot(document.getElementById('root'));
 // Get your Client ID from the .env file
 const googleClientId = process.env.REACT_APP_GOOGLE_CLIENT_ID;
 
-// --- (NEW) THIS IS THE TEST! ---
-// Let's see if your Client ID is being loaded.
-console.log('My Client ID is:', googleClientId);
-// -----------------------------
+if (!googleClientId) {
+  console.warn('⚠️  REACT_APP_GOOGLE_CLIENT_ID is missing. Google login will be disabled until it is set.');
+}
 
-root.render(
+const AppTree = (
   <React.StrictMode>
-    <GoogleOAuthProvider clientId={googleClientId}>
+    {googleClientId ? (
+      <GoogleOAuthProvider clientId={googleClientId}>
+        <App />
+      </GoogleOAuthProvider>
+    ) : (
       <App />
-    </GoogleOAuthProvider>
+    )}
   </React.StrictMode>
 );
+
+root.render(AppTree);

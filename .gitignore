@@ -31,3 +31,4 @@ client/.env
 
 # Build files (if you create them later)
 client/build/
+server/uploads/

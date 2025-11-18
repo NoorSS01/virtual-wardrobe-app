@@ -17,6 +17,7 @@ function HomePage({ user }) {
     { summary: 'Work Meeting' },
     { summary: 'Gym' }
   ]);
+  const [isSuggestionModalOpen, setSuggestionModalOpen] = useState(false);
   
   // (NEW) State for the greeting
   const [greeting, setGreeting] = useState('');
@@ -151,12 +152,20 @@ function HomePage({ user }) {
       });
       setSuggestion(res.data.suggestion);
       setSuggestedItems(res.data.items || []);
+      setSuggestionModalOpen(true);
       setSuggestionLoading(false);
     } catch (err) {
       console.error('Error getting suggestion:', err);
       setSuggestion('Error: Could not get a suggestion.');
       setSuggestedItems([]);
       setSuggestionLoading(false);
+    }
+  };
+
+  const closeSuggestionModal = () => setSuggestionModalOpen(false);
+  const openSuggestionModal = () => {
+    if (suggestedItems.length) {
+      setSuggestionModalOpen(true);
     }
   };
   
@@ -201,28 +210,78 @@ function HomePage({ user }) {
           <div className="suggestion-box-home">
             <h4>Here's your suggestion:</h4>
             <p>{suggestion}</p>
-            
             {suggestedItems.length > 0 && (
-              <div className="suggested-items-grid">
-                {suggestedItems.map((item, index) => (
-                  <div key={index} className="suggested-item-card">
-                    <img 
-                      src={`http://localhost:5000/${item.imageUrl}`} 
-                      alt={item.name}
-                    />
-                    <div className="suggested-item-info">
-                      <h5>{item.name}</h5>
-                      <p>{item.category}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <button className="view-outfit-btn" type="button" onClick={openSuggestionModal}>
+                View outfit pieces
+              </button>
             )}
           </div>
         )}
       </div>
+      <SuggestionModal isOpen={isSuggestionModalOpen} onClose={closeSuggestionModal} items={suggestedItems} />
     </div>
   );
 }
+
+const SuggestionModal = ({ isOpen, onClose, items }) => {
+  if (!isOpen) return null;
+
+  const formatCategory = (category = '') =>
+    category
+      .split(/[-_\s]/)
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+
+  const resolveImageUrl = (imagePath = '') => {
+    if (!imagePath) return '';
+    return imagePath.startsWith('http') ? imagePath : `http://localhost:5000/${imagePath}`;
+  };
+
+  return (
+    <div className="suggestion-modal-overlay" onClick={onClose}>
+      <div className="suggestion-modal" onClick={(e) => e.stopPropagation()}>
+        <button className="suggestion-modal-close" onClick={onClose} aria-label="Close outfit suggestions">
+          ×
+        </button>
+        <div className="suggestion-modal-header">
+          <div>
+            <p className="modal-subtitle">Today's curated look</p>
+            <h4>Pieces pulled from your wardrobe</h4>
+          </div>
+          <p className="modal-note">Styled to match the weather and events you added.</p>
+        </div>
+
+        <div className="suggestion-modal-grid">
+          {items.length === 0 && (
+            <div className="modal-empty-state">
+              <p>Add more wardrobe pieces to get richer outfit pairings.</p>
+            </div>
+          )}
+
+          {items.map((item) => {
+            const imgSrc = resolveImageUrl(item.imageUrl);
+            return (
+              <div key={item._id || item.id} className="modal-wardrobe-card">
+                <div className="modal-card-media">
+                  {imgSrc ? (
+                    <img src={imgSrc} alt={item.name} loading="lazy" />
+                  ) : (
+                    <div className="modal-card-placeholder">No photo yet</div>
+                  )}
+                </div>
+                <div className="modal-card-body">
+                  <span className="modal-card-chip">{formatCategory(item.category)}</span>
+                  <h5>{item.name}</h5>
+                  <p className="modal-card-meta">Ready to pair with your day.</p>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export default HomePage;

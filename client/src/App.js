@@ -42,12 +42,20 @@ function AppContent() {
               {user && (
                 <div className="user-info">
                   {user.avatar ? (
-                    <img src={user.avatar} alt={user.name} className="user-avatar" />
-                  ) : (
-                    <div className="user-avatar-placeholder">
-                      {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
-                    </div>
-                  )}
+                    <img
+                      src={user.avatar}
+                      alt={user.name || 'User avatar'}
+                      className="user-avatar"
+                      onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.style.display = 'none';
+                        e.currentTarget.nextSibling?.classList.remove('hidden');
+                      }}
+                    />
+                  ) : null}
+                  <div className={`user-avatar-placeholder ${user.avatar ? 'hidden' : ''}`}>
+                    {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                  </div>
                   <span className="user-name">{user.name || 'User'}</span>
                 </div>
               )}

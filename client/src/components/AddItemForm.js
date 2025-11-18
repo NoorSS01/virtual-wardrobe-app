@@ -4,9 +4,17 @@ import React, { useState } from 'react';
 import axios from 'axios';
 import './AddItemForm.css'; // <-- (NEW) IMPORT YOUR NEW STYLES
 
+const CATEGORY_OPTIONS = [
+  { value: 'topwear', label: 'Top Wear' },
+  { value: 'bottomwear', label: 'Bottom Wear' },
+  { value: 'layer', label: 'Layering Piece' },
+  { value: 'footwear', label: 'Footwear' },
+  { value: 'accessory', label: 'Accessory' }
+];
+
 function AddItemForm() {
   const [name, setName] = useState('');
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState(CATEGORY_OPTIONS[0].value);
   const [file, setFile] = useState(null);
   const [message, setMessage] = useState('');
   const [isError, setIsError] = useState(false); // (NEW) To style the message
@@ -38,7 +46,7 @@ function AddItemForm() {
       
       // Clear the form
       setName('');
-      setCategory('');
+      setCategory(CATEGORY_OPTIONS[0].value);
       setFile(null);
       e.target.reset(); 
 
@@ -68,13 +76,18 @@ function AddItemForm() {
         </div>
         <div className="form-group">
           <label htmlFor="itemCategory">Category:</label>
-          <input 
-            type="text" 
+          <select
             id="itemCategory"
             value={category}
-            onChange={(e) => setCategory(e.target.value)} 
+            onChange={(e) => setCategory(e.target.value)}
             required
-          />
+          >
+            {CATEGORY_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
         <div className="form-group">
           <label htmlFor="itemImage">Image:</label>

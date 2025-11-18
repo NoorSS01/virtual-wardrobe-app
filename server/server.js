@@ -8,6 +8,7 @@ const Clothing = require('./models/clothing');
 const User = require('./models/User');
 const multer = require('multer');
 const path = require('path');
+const fs = require('fs');
 const { GoogleGenerativeAI } = require('@google/generative-ai'); // For AI
 const axios = require('axios');
 const session = require('express-session');
@@ -43,10 +44,16 @@ app.use(session({
 app.use(passport.initialize());
 app.use(passport.session());
 
+// Ensure uploads directory exists
+const UPLOAD_DIR = path.join(__dirname, 'uploads');
+if (!fs.existsSync(UPLOAD_DIR)) {
+  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+}
+
 // 4. Multer Configuration (for file uploads)
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
-    cb(null, 'uploads/');
+    cb(null, UPLOAD_DIR);
   },
   filename: function (req, file, cb) {
     cb(null, Date.now() + path.extname(file.originalname)); 
@@ -84,17 +91,60 @@ try {
 }
 
 // 6. Connect to MongoDB
-const dbURI = process.env.MONGO_URI; 
-mongoose.connect(dbURI, {
-  serverSelectionTimeoutMS: 5000, // Timeout after 5s instead of 10s
-  bufferMaxEntries: 0, // Disable mongoose buffering
-  bufferCommands: false, // Disable mongoose buffering
-})
-  .then(() => console.log('MongoDB connected successfully!'))
-  .catch((err) => {
-    console.log('MongoDB connection error:', err);
-    console.log('Server will continue running, but database features will be limited');
-  }); 
+const sanitizeMongoUri = (rawUri = '') => {
+  if (!rawUri) return rawUri;
+
+  let uri = rawUri.trim();
+
+  if (uri.startsWith('MONGO_URI=')) {
+    console.warn('⚠️  Detected duplicated "MONGO_URI=" prefix in the environment variable. Cleaning it up.');
+    uri = uri.replace(/^MONGO_URI=/, '');
+  }
+
+  const protocolMatch = uri.match(/^(mongodb(?:\+srv)?:\/\/)/i);
+  if (!protocolMatch) {
+    return uri;
+  }
+
+  const protocol = protocolMatch[1];
+  const rest = uri.slice(protocol.length);
+  const atIndex = rest.lastIndexOf('@');
+  if (atIndex === -1) {
+    return uri;
+  }
+
+  const authPart = rest.slice(0, atIndex);
+  const hostPart = rest.slice(atIndex + 1);
+  const colonIndex = authPart.indexOf(':');
+  if (colonIndex === -1) {
+    return uri;
+  }
+
+  const username = authPart.slice(0, colonIndex);
+  const password = authPart.slice(colonIndex + 1);
+
+  if (!password || !password.includes('@')) {
+    return uri;
+  }
+
+  console.warn('⚠️  Mongo password contains "@". Encoding automatically for a valid connection string.');
+  const encodedPassword = encodeURIComponent(password);
+  return `${protocol}${username}:${encodedPassword}@${hostPart}`;
+};
+
+const dbURI = sanitizeMongoUri(process.env.MONGO_URI);
+if (!dbURI) {
+  console.warn('⚠️  MONGO_URI is not set. Running in dev mode with in-memory storage only.');
+} else {
+  mongoose.connect(dbURI, {
+    serverSelectionTimeoutMS: 5000, // Timeout after 5s instead of 10s
+  })
+    .then(() => console.log('MongoDB connected successfully!'))
+    .catch((err) => {
+      console.log('MongoDB connection error:', err);
+      console.log('Server will continue running, but database features will be limited');
+    });
+}
 
 // 7. Create All API Routes
 app.get('/', (req, res) => {
@@ -533,6 +583,60 @@ app.get('/api/test-ai', async (req, res) => {
 // ------------------------------------
 
 // --- "AI OUTFIT" API ROUTE (POST) ---
+const CATEGORY_GROUPS = {
+  tops: ['topwear', 'top', 'shirt', 't-shirt', 'tee', 'blouse', 'sweater', 'hoodie', 'kurti'],
+  bottoms: ['bottomwear', 'pant', 'pants', 'jeans', 'shorts', 'skirt', 'trousers', 'leggings'],
+  layers: ['jacket', 'coat', 'outerwear', 'blazer', 'cardigan'],
+  footwear: ['shoe', 'shoes', 'sneaker', 'boots', 'footwear'],
+  accessories: ['accessory', 'hat', 'cap', 'watch', 'bag']
+};
+
+const normalizeCategory = (category = '') => category.trim().toLowerCase();
+const pickRandom = (arr = []) => (arr.length ? arr[Math.floor(Math.random() * arr.length)] : null);
+
+const buildOutfitFromWardrobe = (items = []) => {
+  const grouped = items.reduce((acc, item) => {
+    const normalized = normalizeCategory(item.category);
+    const group = Object.entries(CATEGORY_GROUPS).find(([, synonyms]) => synonyms.includes(normalized))?.[0] || 'extras';
+    acc[group] = acc[group] || [];
+    acc[group].push(item);
+    return acc;
+  }, {});
+
+  const outfit = [];
+  const addUnique = (candidate) => {
+    if (!candidate) return;
+    const exists = outfit.some(sel => (sel._id || sel.id) === (candidate._id || candidate.id));
+    if (!exists) {
+      outfit.push(candidate);
+    }
+  };
+
+  addUnique(pickRandom(grouped.tops));
+  addUnique(pickRandom(grouped.bottoms));
+
+  if (outfit.length < 2) {
+    const priorityOrder = ['layers', 'footwear', 'accessories', 'extras', 'tops', 'bottoms'];
+    for (const group of priorityOrder) {
+      const bucket = grouped[group] || [];
+      const candidate = bucket.find(item => !outfit.some(sel => (sel._id || sel.id) === (item._id || item.id)));
+      if (candidate) {
+        addUnique(candidate);
+      }
+      if (outfit.length === 2) break;
+    }
+  }
+
+  if (outfit.length < 2) {
+    const remaining = items.filter(item => !outfit.some(sel => (sel._id || sel.id) === (item._id || item.id)));
+    if (remaining.length) {
+      outfit.push(remaining[0]);
+    }
+  }
+
+  return outfit.slice(0, 2);
+};
+
 app.post('/api/suggest-outfit', async (req, res) => {
   try {
     // Check if model is initialized
@@ -562,13 +666,16 @@ app.post('/api/suggest-outfit', async (req, res) => {
     const eventsList = events && events.length > 0 ? events.map(e => e.summary).join(', ') : 'No special events';
     const clothesList = clothes.map(c => c.name).join(', ');
     
-    const prompt = `You are a personal fashion stylist. Based on the following information, suggest one complete outfit from the available clothes.
+    const curatedItems = buildOutfitFromWardrobe(clothes, weather);
+    const curatedList = curatedItems.map(c => `${c.name} (${c.category})`).join(', ');
+
+    const prompt = `You are a personal fashion stylist. Based on the following information, suggest one complete outfit from the shortlisted wardrobe pieces.
       
 Weather: ${weatherInfo}
 Today's Events: ${eventsList}
-Available Clothes: ${clothesList}
+Wardrobe Picks: ${curatedList || clothesList}
       
-Suggest a practical and stylish outfit. Keep it brief and friendly.`;
+Suggest a concise outfit recommendation referencing only the provided wardrobe picks. Mention why it works for the weather/events.`;
 
     console.log('Sending prompt to AI...');
 
@@ -580,8 +687,7 @@ Suggest a practical and stylish outfit. Keep it brief and friendly.`;
       
       console.log('AI response received');
       
-      // Pick random items to show with images
-      const suggestedItems = clothes.sort(() => 0.5 - Math.random()).slice(0, 3);
+      const suggestedItems = curatedItems;
       
       // 4. Send the AI's text response back to React with images
       return res.status(200).json({ 
@@ -592,12 +698,12 @@ Suggest a practical and stylish outfit. Keep it brief and friendly.`;
       console.error('AI generation error:', aiError.message);
       
       // Fallback: Create a simple suggestion without AI
-      const randomClothes = clothes.sort(() => 0.5 - Math.random()).slice(0, 3);
-      const suggestion = `Here's a suggested outfit for today:\n\n${randomClothes.map(c => `• ${c.name} (${c.category})`).join('\n')}\n\nThis outfit should work well for ${weatherInfo} weather and your ${eventsList} schedule!`;
+      const fallbackItems = curatedItems;
+      const suggestion = `Here's a suggested outfit for today:\n\n${fallbackItems.map(c => `• ${c.name} (${c.category})`).join('\n')}\n\nThis outfit should work well for ${weatherInfo} weather and your ${eventsList} schedule!`;
       
       return res.status(200).json({ 
         suggestion,
-        items: randomClothes 
+        items: fallbackItems 
       });
     }
 
@@ -605,12 +711,12 @@ Suggest a practical and stylish outfit. Keep it brief and friendly.`;
     console.error('Error in outfit suggestion:', err);
     
     // Ultimate fallback
-    const randomClothes = clothes.sort(() => 0.5 - Math.random()).slice(0, 3);
-    const suggestion = `Here's a suggested outfit:\n\n${randomClothes.map(c => `• ${c.name}`).join('\n')}`;
+    const fallbackItems = buildOutfitFromWardrobe(clothes, weather);
+    const suggestion = `Here's a suggested outfit:\n\n${fallbackItems.map(c => `• ${c.name}`).join('\n')}`;
     
     res.status(200).json({ 
       suggestion,
-      items: randomClothes 
+      items: fallbackItems 
     });
   }
 });

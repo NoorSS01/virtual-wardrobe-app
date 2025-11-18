@@ -50,7 +50,8 @@
 
 /* Style text inputs and file input */
 .form-group input[type="text"],
-.form-group input[type="file"] {
+.form-group input[type="file"],
+.form-group select {
   width: 100%;
   padding: 14px 16px;
   border: 1px solid rgba(123, 104, 238, 0.2);
@@ -64,7 +65,8 @@
 }
 
 .form-group input[type="text"]:focus,
-.form-group input[type="file"]:focus {
+.form-group input[type="file"]:focus,
+.form-group select:focus {
   outline: none;
   border-color: rgba(123, 104, 238, 0.6);
   background: rgba(15, 15, 15, 0.8);
